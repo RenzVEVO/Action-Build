@@ -525,8 +525,13 @@ jobs:
             sed -i 's/if check_defconfig == None:/if False:  # check_defconfig == None:/' kernel_platform/build/kernel/kleaf/common_kernels.bzl
           fi
           
-          grep -rn "test_task_ux" block/blk-mq.c fs/f2fs/checkpoint.c || true
-          sed -i '/EXPORT_SYMBOL_GPL(test_task_ux);/d' block/blk-mq.c
+          grep -rn "test_task_ux" kernel_platform/common/block/blk-mq.c kernel_platform/common/fs/f2fs/checkpoint.c || true
+          grep -rn "EXPORT_SYMBOL.*test_task_ux" kernel_platform/common/ || true
+          if [ -f kernel_platform/common/block/blk-mq.c ]; then
+            sed -i '/EXPORT_SYMBOL_GPL(test_task_ux);/d' kernel_platform/common/block/blk-mq.c
+            echo "=== After patch ==="
+            grep -rn "EXPORT_SYMBOL.*test_task_ux" kernel_platform/common/ || true
+          fi
 
       - name: Kernel Version Handling
         run: |
