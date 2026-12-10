@@ -524,6 +524,9 @@ jobs:
             sed -i 's/check_defconfig = None,/check_defconfig = "disabled",/' kernel_platform/build/kernel/kleaf/common_kernels.bzl
             sed -i 's/if check_defconfig == None:/if False:  # check_defconfig == None:/' kernel_platform/build/kernel/kleaf/common_kernels.bzl
           fi
+          
+          grep -rn "test_task_ux" block/blk-mq.c fs/f2fs/checkpoint.c || true
+          sed -i '/EXPORT_SYMBOL_GPL(test_task_ux);/d' block/blk-mq.c
 
       - name: Kernel Version Handling
         run: |
