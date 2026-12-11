@@ -6,7 +6,7 @@ on:
         type: choice
         description: "配置文件//Configuration file"
         required: true
-        default: oneplus_15
+        default: oneplus_ace_3v_b
         options:
           - oneplus_nord_n30_se_5g_v
           - oneplus_10r_v
@@ -69,7 +69,7 @@ on:
         type: choice
         description: "SUSFS模块下载调用方向//SUSFS module branch"
         required: true
-        default: CI
+        default: N/A
         options:
           - CI
           - Release
@@ -78,7 +78,7 @@ on:
         type: choice
         description: "内核模块实现方式//Kernel module implementation method"
         required: true
-        default: KPN
+        default: N/A
         options:
           - KPM
           - KPN
@@ -707,7 +707,7 @@ jobs:
           echo "KSU_BUILTIN_BRANCH=$KSU_BUILTIN_BRANCH" >> $GITHUB_ENV
           [[ -n "$MANUAL_HASH" ]] && echo "手动指定 hash: $MANUAL_HASH" || echo "手动指定 hash: 未启用"
 
-          curl -LSs "https://raw.githubusercontent.com/pershoot/KernelSU-Next/refs/heads/${KSU_MANAGER_BRANCH}/kernel/setup.sh" | bash -s "$KSU_BUILTIN_BRANCH"
+          curl -LSs "https://raw.githubusercontent.com/pershoot/KernelSU-Next/refs/heads/${KSU_BUILTIN_BRANCH}/kernel/setup.sh" | bash -s "$KSU_BUILTIN_BRANCH"
           if [ -d common/drivers ]; then
             DRV=common/drivers
           else
@@ -716,6 +716,14 @@ jobs:
           KSU_DIR=$(dirname "$(realpath "$DRV/kernelsu")")
           echo "KSU_DIR=$KSU_DIR" >> "$GITHUB_ENV"
           cd "$KSU_DIR"
+
+          if [ "${{ github.event.inputs.SUSFS_META }}" != "-1" ]; then
+            grep -q "config KSU_SUSFS" kernel/Kconfig || {
+              echo "❌ FATAL: Wrong KSUN branch checked out (config KSU_SUSFS missing in kernel/Kconfig)!"
+              exit 1
+            }
+            echo "✅ Verified SUSFS-enabled KernelSU-Next branch: $(git rev-parse --short HEAD)"
+          fi
 
           # 如果指定了手动 hash，就切换到该提交
           if [[ -n "$MANUAL_HASH" ]]; then
@@ -1385,6 +1393,18 @@ jobs:
           fi
 
           make O=out "${MAKE_ARGS[@]}" olddefconfig --no-print-directory
+
+          grep -q "^CONFIG_KSU=y" out/.config || { echo "❌ FATAL: CONFIG_KSU=y missing!"; exit 1; }
+          if [ "${{ github.event.inputs.SUSFS_META }}" != "-1" ]; then
+            grep -q "^CONFIG_KSU_SUSFS=y" out/.config || {
+              echo "❌ FATAL: CONFIG_KSU_SUSFS=y was dropped by olddefconfig!"
+              grep -i "CONFIG_KSU" out/.config || true
+              exit 1
+            }
+            echo "✅ Verified active SUSFS flags in out/.config:"
+            grep "^CONFIG_KSU_SUSFS" out/.config
+          fi
+          
           make -j"$(nproc --all)" O=out "${MAKE_ARGS[@]}"
           ccache -s
 
