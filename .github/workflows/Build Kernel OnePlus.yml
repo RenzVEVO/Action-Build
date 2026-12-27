@@ -274,35 +274,46 @@ jobs:
             local ENTRY=$1
             local OWNER=${ENTRY%%|*}
             local REPO_NAME=${ENTRY##*|}
+            local TMP_REPO=".repo/manifests_fallback/.probe_${OWNER}_${REPO_NAME}"
 
             echo "🌐 尝试拉取 ${OWNER}/${REPO_NAME} 分支列表..."
-            BRANCHES=$(git ls-remote --heads https://github.com/${OWNER}/${REPO_NAME}.git | sed 's|.*refs/heads/||')
-
-            if [[ -z "$BRANCHES" ]]; then
-              echo "⚠️ ${OWNER}/${REPO_NAME} 分支列表获取失败，请尝试重新运行工作流。"
+            rm -rf "$TMP_REPO"
+            if ! git clone --bare --filter=blob:none --no-tags "https://github.com/${OWNER}/${REPO_NAME}.git" "$TMP_REPO" 2>/dev/null; then
+              echo "⚠️ ${OWNER}/${REPO_NAME} 仓库拉取失败，请尝试重新运行工作流。"
+              rm -rf "$TMP_REPO"
               return 1
             fi
-            for BRANCH in $BRANCHES; do
-              XML_URL="https://raw.githubusercontent.com/${OWNER}/${REPO_NAME}/${BRANCH}/${FILE}.xml"
-              README_URL="https://raw.githubusercontent.com/${OWNER}/${REPO_NAME}/${BRANCH}/README.md"
 
-              if curl -sf --head "$XML_URL" >/dev/null; then
+            local BRANCHES
+            BRANCHES=$(git -C "$TMP_REPO" for-each-ref --format='%(refname:short)' refs/heads)
+            if [[ -z "$BRANCHES" ]]; then
+              echo "⚠️ ${OWNER}/${REPO_NAME} 分支列表获取失败，请尝试重新运行工作流。"
+              rm -rf "$TMP_REPO"
+              return 1
+            fi
+
+            for BRANCH in $BRANCHES; do
+              if git -C "$TMP_REPO" ls-tree --name-only "refs/heads/${BRANCH}" -- "${FILE}.xml" | grep -qx "${FILE}.xml"; then
                 echo "✅ 在 ${OWNER}/${REPO_NAME} 找到 ${FILE}.xml (分支: ${BRANCH})"
-                curl -s -o "$XML_PATH" "$XML_URL"
-                curl -s -o "$README_PATH" "$README_URL" || true
+                git -C "$TMP_REPO" show "refs/heads/${BRANCH}:${FILE}.xml" > "$XML_PATH"
+                if git -C "$TMP_REPO" ls-tree --name-only "refs/heads/${BRANCH}" -- "README.md" | grep -qx "README.md"; then
+                  git -C "$TMP_REPO" show "refs/heads/${BRANCH}:README.md" > "$README_PATH" || true
+                fi
 
                 FOUND_REPO="$OWNER"
                 FOUND_REPO_NAME="$REPO_NAME"
                 FOUND_BRANCH="$BRANCH"
-
+                rm -rf "$TMP_REPO"
                 return 0
               fi
             done
+
+            rm -rf "$TMP_REPO"
             return 1
           }
           if ! check_repo "${REPOS["OnePlusOSS"]}"; then
             if ! check_repo "${REPOS["Dynamic"]}"; then
-              check_repo "${REPOS["Appendix"]}"
+              check_repo "${REPOS["Appendix"]}" || true
             fi
           fi
           if [[ -z "$FOUND_REPO" || ! -s "$XML_PATH" ]]; then
