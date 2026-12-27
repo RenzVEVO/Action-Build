@@ -200,7 +200,7 @@ jobs:
       - name: Maximize Build Space
         if: ${{ github.event.inputs.SPACE_NOCLEAN == 'false' }}
         env:
-          ROOT_RESERVE_MB: '8192'
+          ROOT_RESERVE_MB: '16384'
           TEMP_RESERVE_MB: '2048'
           REMOVE_DOTNET: 'true'
           REMOVE_ANDROID: 'true'
@@ -402,10 +402,15 @@ jobs:
       - name: Create and Enable 3G Swap
         run: |
           sudo swapoff -a
-          sudo fallocate -l 3G /swapfile
-          sudo chmod 600 /swapfile
-          sudo mkswap /swapfile
-          sudo swapon /swapfile
+          AVAIL_MB=$(df --output=avail -m / | tail -n1)
+          if [ "$AVAIL_MB" -ge 4096 ]; then
+            sudo fallocate -l 3G /swapfile
+            sudo chmod 600 /swapfile
+            sudo mkswap /swapfile
+            sudo swapon /swapfile
+          else
+            echo "⚠️ Skipping 3G swap: only ${AVAIL_MB}MB available on /"
+          fi
           free -h
 
       - name: Set Cache Environment
